@@ -1,0 +1,26 @@
+Replace Diffuse Node
+
+float calc_diffuse_translucent_lobe(
+	in float3 fragment_normal,
+	in float3 fragment_to_light,
+	in float3 translucency)
+{
+	// calculate diffuse cosine lobe (diffuse surface N dot L)
+	float cosine_lobe= dot(fragment_normal, fragment_to_light);
+	float translucent_cosine_lobe= (cosine_lobe * translucency.x + translucency.y) * cosine_lobe + translucency.z;
+	return translucent_cosine_lobe;
+}
+
+float foliage_dot_product(float3 light_direction, float3 bump_normal, float translucency_input)
+{
+	float k=			1.0f - translucency_input;
+	float k2=		k * k * 0.25f;
+	float scale=		1.0f / (1 + k + k2);
+	
+	float temp =	((1.0f + k) * 0.5f) * scale;
+	
+
+	float3 translucency=float3(temp, k*temp, k2 * temp + (translucency_input) * 0.5f );
+	
+	return calc_diffuse_translucent_lobe(bump_normal, light_direction, translucency);
+}

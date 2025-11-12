@@ -1,0 +1,26 @@
+// CATEGORIES
+// Albedo
+// Detail
+// Bump Mapping
+// Alpha Test
+// Specular Mask
+// Material Model
+// Environment_Mapping
+// Self Illumination
+// Parallax
+// Wetness
+// Alpha_Blend_Source
+
+#define albedo_option Texture_Color
+#define detail_option None
+#define bump_option No_Bump
+#define alpha_test_option Off
+#define specular_mask_option None
+#define material_model_option Diffuse_Only
+#define environment_mapping_option None
+#define self_illumination_option Simple
+#define parallax_option None
+#define wetness_option Proof
+#define alpha_blend_source_option Albedo_Alpha_Without_Fresnel
+
+#include "srf_core.fx"
