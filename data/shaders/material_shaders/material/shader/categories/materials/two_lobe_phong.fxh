@@ -69,8 +69,6 @@ void calc_specular_two_lobe_phong_initializer(
 			
 		float NdotV = dot(normal, -common.view_dir_distance.xyz);
 		
-		float fresnel_power = material_parameters.z;
-		
 		// Do some work in logarithmic space (specular power along with a divide by pi)
 		float3 phongPower = log2(VdotR);
 		
@@ -118,7 +116,7 @@ void calc_specular_two_lobe_phong_inner_loop(
 		phongPower = phongPower * in_power - log2(pi);
 		phongPower = exp2(phongPower) * (in_power + 1) / 2;
 
-		specular += specular_mask * phongPower * intensity * direction_specular_scalar.w;
+		specular += phongPower * intensity * direction_specular_scalar.w;
 	}
 }
 

@@ -70,7 +70,7 @@ DECLARE_SAMPLER( self_illum_map, "Self Illumination Map", "Self Illumination Map
 #include "next_texture.fxh"
 #endif
 
-#if (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_From_Diffuse)
+#if (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Illum_Detail) || (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Change_Color_Detail)
 DECLARE_SAMPLER( self_illum_detail, "Self Illumination Detail Map", "Self Illumination Detail Map", "shaders/default_bitmaps/bitmaps/gray_50_percent.tif")
 #include "next_texture.fxh"
 #endif
