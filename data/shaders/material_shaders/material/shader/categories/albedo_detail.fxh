@@ -104,7 +104,7 @@ float4 GetAlbedo_Two_Detail_Blend(
 #endif
 
 #if (DETAIL_TYPE(detail_option) == DETAIL_TYPE_Two_Detail_Overlay)
-void GetAlbedo_Two_Detail_Overlay(
+float4 GetAlbedo_Two_Detail_Overlay(
 	in s_pixel_shader_input pixel_shader_input, in float4 Albedo_Color)
 {
 	float2 color_detail_map_uv = transform_texcoord(pixel_shader_input.texcoord.xy, color_detail_map_transform);
@@ -115,10 +115,10 @@ void GetAlbedo_Two_Detail_Overlay(
 	float2 color_detail_overlay_uv = transform_texcoord(pixel_shader_input.texcoord.xy, color_detail_overlay_transform);
 	float4 detail_overlay = sample2DGamma(color_detail_overlay, color_detail_overlay_uv);
 	
-	float4 detail_blend= (1.0f-base.w)*color_detail + base.w*color_detail2;
+	float4 detail_blend= (1.0f-Albedo_Color.w)*color_detail + Albedo_Color.w*color_detail2;
 
-	albedo.xyz= base.xyz * (DETAIL_MULTIPLIER * DETAIL_MULTIPLIER) * detail_blend.xyz * detail_overlay.xyz;
-	albedo.w= detail_blend.w * detail_overlay.w;
+	color_detail.xyz= Albedo_Color.xyz * (DETAIL_MULTIPLIER * DETAIL_MULTIPLIER) * detail_blend.xyz * detail_overlay.xyz;
+	color_detail.w= detail_blend.w * detail_overlay.w;
 
 	return color_detail;
 }

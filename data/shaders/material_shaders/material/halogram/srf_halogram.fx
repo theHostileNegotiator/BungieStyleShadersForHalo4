@@ -41,7 +41,8 @@ DECLARE_FLOAT_WITH_DEFAULT(edge_fade_power,		"Edge Fade Value", "", 0, 1, float(
 struct s_shader_data {
 	s_common_shader_data common;
 
-    float  alpha;
+    float2 texcoord_transform;
+	float alpha;
 };
 
 
@@ -52,7 +53,8 @@ void pixel_pre_lighting(
 {
 	// WARP
 #if (WARP(warp_option) != WARP_None)
-	pixel_shader_input.texcoord.xy = GET_WARP(warp_option)(pixel_shader_input, shader_data.common);
+	shader_data.texcoord_transform = GET_WARP(warp_option)(pixel_shader_input, shader_data.common);
+	pixel_shader_input.texcoord.xy = shader_data.texcoord_transform;
 #endif
 	// Calculate the normal map value
     {
@@ -70,7 +72,7 @@ void pixel_pre_lighting(
 #endif
 		
 		// THIS NEEDS TO HAPPEN ON SOME UNKNOWN GROUNDS
-		shader_data.common.shaderValues.x = shader_data.common.albedo.w;
+		shader_data.alpha = shader_data.alpha;
 	}
 }
 
@@ -79,12 +81,16 @@ float4 pixel_lighting(
 	        in s_pixel_shader_input pixel_shader_input,
             inout s_shader_data shader_data)
 {
+	// WARP
+#if (WARP(warp_option) != WARP_None)
+	pixel_shader_input.texcoord.xy = shader_data.texcoord_transform;
+#endif
 	float2 uv = pixel_shader_input.texcoord.xy;
 
     // input from s_shader_data
     float4 albedo         = shader_data.common.albedo;
 	// WHY DO I NEED TO DO THIS?
-	albedo.w              = shader_data.common.shaderValues.x;
+	albedo.w              = shader_data.alpha;
     float3 normal         = shader_data.common.normal;
 
 	float3 diffuse = 0;

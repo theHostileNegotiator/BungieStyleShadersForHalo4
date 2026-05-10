@@ -63,7 +63,7 @@ float3 GetOverlay_Additive(
 }
 
 #if (OVERLAY(overlay_option) == OVERLAY_Additive_Detail)
-float3 GetOverlay_Additive(
+float3 GetOverlay_Additive_Detail(
 	in s_pixel_shader_input pixel_shader_input, in float3 color_in)
 {
 	float2 overlay_map_uv = transform_texcoord(pixel_shader_input.texcoord.xy, overlay_map_transform);

@@ -14,7 +14,7 @@
 #define albedo_option Texture_Color
 #define detail_option Detail
 #define bump_option Detail
-#define alpha_test_option Off
+#define alpha_test_option On
 #define specular_mask_option Mask_From_Diffuse
 #define material_model_option Cook_Torrance
 #define environment_mapping_option Per_Pixel

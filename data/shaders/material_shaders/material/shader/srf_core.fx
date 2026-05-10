@@ -38,7 +38,8 @@
 
 struct s_shader_data {
 	s_common_shader_data common;
-
+	
+	float2 texcoord_transform;
     float  alpha;
 };
 
@@ -50,7 +51,8 @@ void pixel_pre_lighting(
 {
 	// PARALLAX
 #if (PARALLAX(parallax_option) != PARALLAX_None)
-	pixel_shader_input.texcoord.xy = GET_PARALLAX(parallax_option)(pixel_shader_input, shader_data.common);
+	shader_data.texcoord_transform = GET_PARALLAX(parallax_option)(pixel_shader_input, shader_data.common);
+	pixel_shader_input.texcoord.xy = shader_data.texcoord_transform;
 #endif
 	float2 uv = pixel_shader_input.texcoord.xy;
 	float2 color_detail_uv   = pixel_shader_input.texcoord.xy;
@@ -106,6 +108,9 @@ float4 pixel_lighting(
 	        in s_pixel_shader_input pixel_shader_input,
             inout s_shader_data shader_data)
 {
+#if (PARALLAX(parallax_option) != PARALLAX_None)
+	pixel_shader_input.texcoord.xy = shader_data.texcoord_transform;
+#endif
 	float2 uv = pixel_shader_input.texcoord.xy;
 
     // input from s_shader_data

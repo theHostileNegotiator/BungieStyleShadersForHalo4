@@ -25,6 +25,8 @@
 #define SELF_ILLUM_TYPE_Meter											811
 #define SELF_ILLUM_TYPE_Plasma											812
 #define SELF_ILLUM_TYPE_Palettized_Plasma								813
+#define SELF_ILLUM_TYPE_Palettized_Plasma_Change_Color					814
+#define SELF_ILLUM_TYPE_Scope_Blur										815
 
 #define GET_SELF_ILLUM(self_illumination_option) GetSelfIllum_##self_illumination_option
 
@@ -60,14 +62,15 @@ Palettized_Plasma
 	(SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Simple_With_Alpha_Mask) || \
 	(SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Multilayer_Additive) || \
 	(SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Change_Color) || \
-	(SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Change_Color_Detail)
+	(SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Change_Color_Detail) || \
+	(SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Scope_Blur)
 	
 #if (SELF_ILLUM_TYPE(self_illumination_option) != SELF_ILLUM_TYPE_From_Diffuse)
 DECLARE_SAMPLER( self_illum_map, "Self Illumination Map", "Self Illumination Map", "shaders/default_bitmaps/bitmaps/gray_50_percent.tif")
 #include "next_texture.fxh"
 #endif
 
-#if (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_From_Diffuse) || (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Illum_Detail)
+#if (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_From_Diffuse)
 DECLARE_SAMPLER( self_illum_detail, "Self Illumination Detail Map", "Self Illumination Detail Map", "shaders/default_bitmaps/bitmaps/gray_50_percent.tif")
 #include "next_texture.fxh"
 #endif
@@ -85,7 +88,7 @@ DECLARE_RGB_COLOR_WITH_DEFAULT(channel_c,	"SelfIllum Color C", "", float3(1.0,1.
 #include "used_float3.fxh"
 DECLARE_FLOAT_WITH_DEFAULT(channel_c_alpha,		"SelfIllum Alpha C", "", 0, 1, float(1.0));
 #include "used_float.fxh"
-#elif (SELF_ILLUM_TYPE(self_illumination_option) != SELF_ILLUM_TYPE_Change_Color) && (SELF_ILLUM_TYPE(self_illumination_option) != SELF_ILLUM_TYPE_Change_Color_Detail)
+#else
 DECLARE_RGB_COLOR_WITH_DEFAULT(self_illum_color,	"SelfIllum Color", "", float3(1.0,1.0,1.0));
 #include "used_float3.fxh"
 #endif
@@ -111,6 +114,11 @@ DECLARE_FLOAT_WITH_DEFAULT(texcoord_aspect_ratio,		"Texcoord Aspect Ratio", "", 
 #include "used_float.fxh"
 DECLARE_FLOAT_WITH_DEFAULT(depth_darken,		"Depth Darken", "", 0, 1, float(1.0));
 #include "used_float.fxh"
+#endif
+
+#if (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Scope_Blur)
+DECLARE_RGB_COLOR_WITH_DEFAULT(self_illum_heat_color,	"Self Illum Heat Color", "", float3(1.0,1.0,1.0));
+#include "used_float3.fxh"
 #endif
 
 // GET
@@ -195,7 +203,12 @@ float3 GetSelfIllum_Multilayer_Additive(
 {
 	float2 self_illum_map_uv = transform_texcoord(pixel_shader_input.texcoord.xy, self_illum_map_transform);
 	
-	float2 offset= view_dir.xy * self_illum_map_transform.xy * float2(texcoord_aspect_ratio, 1.0f) * layer_depth / (layers_of_4 * 4);
+	// float3x3 tange_frame = common.tangent_frame;
+	// tange_frame[2] = -tange_frame[2];
+	
+	float3 view_dir_in_tangent_space = mul(common.tangent_frame, -common.view_dir_distance.xyz);
+	
+	float2 offset= view_dir_in_tangent_space.xy * self_illum_map_transform.xy * float2(texcoord_aspect_ratio, 1.0f) * layer_depth / (layers_of_4 * 4);
 
 	float4 accum= float4(0.0f, 0.0f, 0.0f, 0.0f);
 	
@@ -203,19 +216,20 @@ float3 GetSelfIllum_Multilayer_Additive(
 	for (int x= 0; x < layers_of_4; x++)
 	{
 		accum += depth_intensity * sample2DGamma(self_illum_map, self_illum_map_uv);
-		texcoord -= offset;	depth_intensity *= depth_darken;
+		self_illum_map_uv -= offset;	depth_intensity *= depth_darken;
 		accum += depth_intensity * sample2DGamma(self_illum_map, self_illum_map_uv);
-		texcoord -= offset;	depth_intensity *= depth_darken;
+		self_illum_map_uv -= offset;	depth_intensity *= depth_darken;
 		accum += depth_intensity * sample2DGamma(self_illum_map, self_illum_map_uv);
-		texcoord -= offset;	depth_intensity *= depth_darken;
+		self_illum_map_uv -= offset;	depth_intensity *= depth_darken;
 		accum += depth_intensity * sample2DGamma(self_illum_map, self_illum_map_uv);
-		texcoord -= offset;	depth_intensity *= depth_darken;
+		self_illum_map_uv -= offset;	depth_intensity *= depth_darken;
 	}
 
 	accum.rgba /= (layers_of_4 * 4);
 	
 	float4 result;
 	result.rgb= pow(accum.rgb, layer_contrast) * pow(max(self_illum_color, 0.0001), 0.45454545) * self_illum_intensity;
+	result.a= accum.a;
 	// result.a= accum.a * self_illum_color.a;
 	
 	return result.rgb;
@@ -246,10 +260,38 @@ float3 GetSelfIllum_Change_Color_Detail(
 }
 #endif
 
+#if (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Scope_Blur)
+float3 GetSelfIllum_Scope_Blur(
+	in s_pixel_shader_input pixel_shader_input, in s_common_shader_data common, float3 Albedo)
+{
+	float2 self_illum_map_uv = transform_texcoord(pixel_shader_input.texcoord.xy, self_illum_map_transform);
+	float4 color_0, color_1, color_2, color_3;
+	
+#ifdef pc
+	float2 texStep= float2(0.001736 / 2.0, 0.003125 / 2.0);
+ 	color_0= sample2DGamma(self_illum_map, float2(self_illum_map_uv.x + texStep.x, self_illum_map_uv.y + texStep.y));
+	color_1= sample2DGamma(self_illum_map, float2(self_illum_map_uv.x - texStep.x, self_illum_map_uv.y + texStep.y));
+	color_2= sample2DGamma(self_illum_map, float2(self_illum_map_uv.x - texStep.x, self_illum_map_uv.y - texStep.y));
+	color_3= sample2DGamma(self_illum_map, float2(self_illum_map_uv.x + texStep.x, self_illum_map_uv.y - texStep.y));
+#else
+	asm
+	{
+		tfetch2D color_0, self_illum_map_uv, self_illum_map, OffsetX=  0.5f, OffsetY=  0.5f
+		tfetch2D color_1, self_illum_map_uv, self_illum_map, OffsetX= -0.5f, OffsetY=  0.5f
+		tfetch2D color_2, self_illum_map_uv, self_illum_map, OffsetX= -0.5f, OffsetY= -0.5f
+		tfetch2D color_3, self_illum_map_uv, self_illum_map, OffsetX=  0.5f, OffsetY= -0.5f
+	};
+#endif
+	float2 average= (color_0 + color_1 + color_2 + color_3).xy * 0.25f;
+	float3 self_illumination= average.r * pow(max(self_illum_color, 0.0001), 0.45454545) + (1.0f - average.r) * average.g * self_illum_heat_color;
+	return (self_illumination * self_illum_intensity);	
+}
+#endif
+
 
 #elif (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Meter)
 #include "self_illum/meter.fxh"
-#elif (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Plasma) || (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Palettized_Plasma)
+#elif (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Plasma) || (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Palettized_Plasma) || (SELF_ILLUM_TYPE(self_illumination_option) == SELF_ILLUM_TYPE_Palettized_Plasma_Change_Color)
 #include "self_illum/plasma.fxh"
 #endif
 

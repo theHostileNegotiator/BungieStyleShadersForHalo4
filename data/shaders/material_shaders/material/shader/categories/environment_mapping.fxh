@@ -47,90 +47,6 @@ DECLARE_FLOAT_WITH_DEFAULT(reflection_roughness_scale,		"Reflection Roughness Sc
 DECLARE_FLOAT_WITH_DEFAULT(reflection_roughness_offset,		"Reflection Roughness Offset", "", 0, 1, float(0.5));
 #include "used_float.fxh"
 
-
-void calc_envmap_analytical_initializer(
-	inout float3 specular,
-	const in s_common_shader_data common,
-	const in float3 normal,
-	const in float3 raised_analytical_light_equation)
-{
-	specular = 0.0f;
-
-#if (defined(xenon) || (DX_VERSION == 11)) && !defined(DISABLE_VMF)
-
-	if (common.lighting_mode != LM_PER_PIXEL_FLOATING_SHADOW_SIMPLE && common.lighting_mode != LM_PER_PIXEL_SIMPLE)
-	{
-		float4 direction_specular_scalar= common.lighting_data.light_direction_specular_scalar[0];
-		float3 intensity= common.lighting_data.light_intensity_diffuse_scalar[0].rgb;
-
-		float3 H[3] = {
-			normalize(VMFGetVector(common.lighting_data.vmf_data, 0) - common.view_dir_distance.xyz),
-			normalize(VMFGetVector(common.lighting_data.vmf_data, 1) - common.view_dir_distance.xyz),
-			normalize(direction_specular_scalar.xyz - common.view_dir_distance.xyz) };
-		float3 LdotN = float3(
-			dot(VMFGetVector(common.lighting_data.vmf_data, 0), normal),
-			dot(VMFGetVector(common.lighting_data.vmf_data, 1), normal),
-			dot(direction_specular_scalar.xyz, normal));
-		float3 HdotV = float3(
-			dot(H[0], -common.view_dir_distance.xyz),
-			dot(H[1], -common.view_dir_distance.xyz),
-			dot(H[2], -common.view_dir_distance.xyz));
-
-		float raised_analytical_light_equation_a = raised_analytical_light_equation.x;
-		float raised_analytical_light_equation_b = raised_analytical_light_equation.y;
-
-		float3 raised_analytical_dot_product= saturate(LdotN*raised_analytical_light_equation_a+raised_analytical_light_equation_b);
-
-		float3 analytic_specular_radiance = raised_analytical_dot_product * 0.25f;// * lighting_coefficients[2].w;
-
-		float3 vmfSpecular = 
-			VMFSpecularCustomEvaluateNoClamp(common.lighting_data.vmf_data, analytic_specular_radiance.x, 0) +
-			VMFSpecularCustomEvaluateNoClamp(common.lighting_data.vmf_data, analytic_specular_radiance.y, 1);
-
-		if (common.lighting_data.light_component_count > 0)
-		{
-			vmfSpecular += intensity * direction_specular_scalar.w * analytic_specular_radiance.z;
-		}
-
-		specular = vmfSpecular;
-	}
-
-#endif
-}
-
-void calc_envmap_analytical_inner_loop(
-	inout float3 specular,
-	const in s_common_shader_data common,
-	const in float3 normal,
-	const in float3 raised_analytical_light_equation,
-	int index)
-{
-#if (defined(xenon) || (DX_VERSION == 11)) && !defined(DISABLE_VMF)
-	if (index > 1)
-#else
-	if (index < common.lighting_data.light_component_count)
-#endif
-	{
-		float4 direction_specular_scalar= common.lighting_data.light_direction_specular_scalar[index];
-		float3 intensity= common.lighting_data.light_intensity_diffuse_scalar[index].rgb;
-
-		float3 H = normalize(direction_specular_scalar.xyz - common.view_dir_distance.xyz);
-		float LdotN = saturate(dot(direction_specular_scalar.xyz, normal));
-		float HdotV = saturate(dot(-common.view_dir_distance.xyz, H));
-
-		float raised_analytical_light_equation_a = raised_analytical_light_equation.x;
-		float raised_analytical_light_equation_b = raised_analytical_light_equation.y;
-
-		float raised_analytical_dot_product= saturate(LdotN*raised_analytical_light_equation_a+raised_analytical_light_equation_b);
-
-		float analytic_specular_radiance = raised_analytical_dot_product * 0.25f;// * lighting_coefficients[2].w;
-
-		specular += analytic_specular_radiance * intensity * direction_specular_scalar.w;
-	}
-}
-
-MAKE_ACCUMULATING_LOOP_2(float3, calc_envmap_analytical, float3, float3, MAX_LIGHTING_COMPONENTS);
-
 float3 CalcEnvMap_Analytical_Light(in s_common_shader_data common, in float3 Normal)
 {
 	float raised_analytical_light_maximum = 1;
@@ -142,7 +58,45 @@ float3 CalcEnvMap_Analytical_Light(in s_common_shader_data common, in float3 Nor
 	float3 raised_analytical_light_equation_ab = float3(raised_analytical_light_equation_a, raised_analytical_light_equation_b, 1);
 	float3 envmap_analytical_specular_only = 0;
 	
-	calc_envmap_analytical(envmap_analytical_specular_only, common, Normal, raised_analytical_light_equation_ab);
+	for (int light_index= 0; light_index < MAX_LIGHTING_COMPONENTS; light_index++)
+	{
+		float LdotN = saturate(dot(Normal, common.lighting_data.light_direction_specular_scalar[light_index].xyz));
+		float raised_analytical_dot_product = saturate(LdotN * raised_analytical_light_equation_a + raised_analytical_light_equation_b);
+		envmap_analytical_specular_only += (raised_analytical_dot_product * common.lighting_data.light_intensity_diffuse_scalar[light_index].rgb * common.lighting_data.light_intensity_diffuse_scalar[light_index].a * 0.25);
+	}
+	
+	// VMF
+	const float sqrtPi = 1.7724538509055160272981674833411f;
+	const float sqrt3 = 1.7320508075688772935274463415059f;
+	const float fC0 = 1.0f / (2.0f * sqrtPi);
+	const float fC1 = sqrt3 / (3.0f * sqrtPi);
+	
+	float3 vmf_light_analytical = 0;
+	
+	float3 direct_light_dir = common.lighting_data.vmf_data.coefficients[0].xyz;
+	{
+		float LdotN = saturate(dot(Normal * fC1, direct_light_dir));
+		float raised_analytical_dot_product = saturate(LdotN * raised_analytical_light_equation_a + raised_analytical_light_equation_b);
+		vmf_light_analytical += (raised_analytical_dot_product * common.lighting_data.vmf_data.coefficients[1].rgb * 0.25);
+	}
+
+#if defined(xenon) || (DX_VERSION == 11)
+	const float directLightingMinimumForShadows = ps_bsp_lightmap_scale_constants.y;
+#else
+	const float directLightingMinimumForShadows = 0.3f;
+#endif
+	float shadowterm = saturate(common.lighting_data.shadow_mask.g + directLightingMinimumForShadows);
+
+	vmf_light_analytical *= lerp(shadowterm, 1.0f, common.lighting_data.savedAnalyticScalar);
+
+	float3 indirect_light_dir = common.lighting_data.vmf_data.coefficients[2].xyz;
+	{
+		float LdotN = saturate(dot(Normal * fC1, indirect_light_dir));
+		float raised_analytical_dot_product = saturate(LdotN * raised_analytical_light_equation_a + raised_analytical_light_equation_b);
+		vmf_light_analytical += (raised_analytical_dot_product * common.lighting_data.vmf_data.coefficients[3].rgb * 0.25);
+	}
+	
+	envmap_analytical_specular_only += vmf_light_analytical;
 	
 	return envmap_analytical_specular_only;
 }
